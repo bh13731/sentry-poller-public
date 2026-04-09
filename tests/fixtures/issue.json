@@ -1,0 +1,25 @@
+{
+  "id": "123456789",
+  "shortId": "HURLICANE-1A",
+  "title": "TypeError: Cannot read properties of undefined (reading 'id')",
+  "culprit": "src/server/orchestrator/WorkflowManager.ts",
+  "level": "error",
+  "status": "unresolved",
+  "statusDetails": {},
+  "firstSeen": "2026-04-01T10:30:00Z",
+  "lastSeen": "2026-04-03T08:15:00Z",
+  "count": "42",
+  "userCount": 3,
+  "project": {
+    "id": "1000000000000001",
+    "name": "myapp",
+    "slug": "myapp"
+  },
+  "metadata": {
+    "type": "TypeError",
+    "value": "Cannot read properties of undefined (reading 'id')",
+    "filename": "src/server/orchestrator/WorkflowManager.ts",
+    "function": "advancePhase"
+  },
+  "permalink": "https://sentry.io/organizations/test-org/issues/123456789/"
+}

@@ -1,0 +1,66 @@
+name: Poll Sentry
+
+on:
+  schedule:
+    - cron: '0 */4 * * *'  # Every 4 hours — adjust to your needs
+  workflow_dispatch:
+    inputs:
+      project:
+        description: 'Specific project to poll (leave empty for all)'
+        required: false
+        type: string
+      force:
+        description: 'Force re-fetch all issues (ignore state)'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: sentry-poll
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Run poller
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          SENTRY_ORG_SLUG: ${{ secrets.SENTRY_ORG_SLUG }}
+        run: |
+          args=""
+          if [ -n "${{ inputs.project }}" ]; then
+            args="$args --project ${{ inputs.project }}"
+          fi
+          if [ "${{ inputs.force }}" = "true" ]; then
+            args="$args --force"
+          fi
+          npx tsx src/index.ts $args
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "sentry-poller[bot]"
+          git config user.email "sentry-poller[bot]@users.noreply.github.com"
+          git add knowledge-base/ state/poll-state.json
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            git commit -m "chore: update sentry knowledge base $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            git push
+          fi

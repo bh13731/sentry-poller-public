@@ -1,0 +1,143 @@
+{
+  "eventID": "evt-abc123",
+  "id": "evt-abc123",
+  "title": "TypeError: Cannot read properties of undefined (reading 'id')",
+  "message": "",
+  "dateCreated": "2026-04-03T08:15:00Z",
+  "context": {},
+  "contexts": {
+    "runtime": {
+      "type": "runtime",
+      "name": "node",
+      "version": "22.4.0"
+    },
+    "os": {
+      "type": "os",
+      "name": "macOS",
+      "version": "15.3",
+      "kernel_version": "Darwin 24.3.0"
+    },
+    "workflow": {
+      "type": "default",
+      "agent_id": "agent-1",
+      "job_id": "job-xyz",
+      "workflow_id": "wf-abc123"
+    }
+  },
+  "entries": [
+    {
+      "type": "exception",
+      "data": {
+        "values": [
+          {
+            "type": "TypeError",
+            "value": "Cannot read properties of undefined (reading 'id')",
+            "mechanism": {
+              "type": "generic",
+              "handled": false
+            },
+            "stacktrace": {
+              "frames": [
+                {
+                  "filename": "node:child_process",
+                  "absPath": "node:child_process",
+                  "function": "ChildProcess.<anonymous>",
+                  "module": "child_process",
+                  "lineNo": 405,
+                  "colNo": 12,
+                  "inApp": false
+                },
+                {
+                  "filename": "/app/src/server/orchestrator/AgentRunner.ts",
+                  "absPath": "/app/src/server/orchestrator/AgentRunner.ts",
+                  "function": "AgentRunner.onExit",
+                  "module": "server.orchestrator.AgentRunner",
+                  "lineNo": 156,
+                  "colNo": 22,
+                  "context": [
+                    [154, "onExit(code: number) {"],
+                    [155, "  const workflow = this.activeWorkflows.get(this.workflowId);"],
+                    [156, "  this.workflowManager.handlePhaseComplete(workflow, code);"],
+                    [157, "}"]
+                  ],
+                  "inApp": true
+                },
+                {
+                  "filename": "/app/src/server/orchestrator/WorkflowManager.ts",
+                  "absPath": "/app/src/server/orchestrator/WorkflowManager.ts",
+                  "function": "WorkflowManager.handlePhaseComplete",
+                  "module": "server.orchestrator.WorkflowManager",
+                  "lineNo": 189,
+                  "colNo": 10,
+                  "context": [
+                    [187, "handlePhaseComplete(workflow: Workflow, exitCode: number) {"],
+                    [188, "  workflow.phases[workflow.currentPhase].exitCode = exitCode;"],
+                    [189, "  this.advancePhase(workflow);"],
+                    [190, "}"]
+                  ],
+                  "inApp": true
+                },
+                {
+                  "filename": "/app/src/server/orchestrator/WorkflowManager.ts",
+                  "absPath": "/app/src/server/orchestrator/WorkflowManager.ts",
+                  "function": "WorkflowManager.advancePhase",
+                  "module": "server.orchestrator.WorkflowManager",
+                  "lineNo": 234,
+                  "colNo": 15,
+                  "context": [
+                    [232, "  const phase = workflow.phases[workflow.currentPhase];"],
+                    [233, "  const result = phase.result;"],
+                    [234, "  const nextPhaseId = result.id;"],
+                    [235, "  this.startPhase(workflow, nextPhaseId);"],
+                    [236, "}"]
+                  ],
+                  "inApp": true
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": "breadcrumbs",
+      "data": {
+        "values": [
+          {
+            "type": "default",
+            "category": "console",
+            "level": "info",
+            "message": "[workflow] Starting phase: implement cycle 3",
+            "timestamp": "2026-04-03T08:14:58Z"
+          },
+          {
+            "type": "http",
+            "category": "http",
+            "level": "info",
+            "message": "POST /api/workflows/abc123/advance → 200",
+            "timestamp": "2026-04-03T08:14:59Z"
+          },
+          {
+            "type": "default",
+            "category": "console",
+            "level": "error",
+            "message": "TypeError: Cannot read properties of undefined",
+            "timestamp": "2026-04-03T08:15:00Z"
+          }
+        ]
+      }
+    }
+  ],
+  "tags": [
+    { "key": "environment", "value": "production" },
+    { "key": "runtime", "value": "node" },
+    { "key": "release", "value": "abc123def" },
+    { "key": "server_name", "value": "mac-studio" },
+    { "key": "agent_id", "value": "agent-1" },
+    { "key": "workflow_id", "value": "wf-abc123" }
+  ],
+  "user": null,
+  "sdk": { "name": "@sentry/node", "version": "10.47.0" },
+  "request": null,
+  "release": { "version": "abc123def" }
+}
