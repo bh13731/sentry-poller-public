@@ -32,20 +32,24 @@ npm run discover
 
 This lists all your Sentry projects with their slugs and IDs. Pick the ones you want to monitor.
 
-### 3. Add projects to `src/config.ts`
+### 3. Configure projects in `projects.json`
 
-```typescript
-export const PROJECTS: Record<string, ProjectConfig> = {
+Edit [projects.json](projects.json) — a JSON registry of the projects you want to monitor:
+
+```json
+{
   "my-api": {
-    slug: "my-api",                    // Sentry project slug
-    projectId: "1234567890",           // Sentry project ID
-    repoName: "my-api",               // GitHub repo name
-    repoPath: "/path/to/my-api",      // Local clone path (for stack trace normalization)
-    language: "typescript",            // "typescript" or "python"
-    sourceRoots: ["src/"],             // Source directories for path mapping
-  },
-};
+    "slug": "my-api",
+    "projectId": "1234567890",
+    "repoName": "my-api",
+    "repoPath": "~/code/my-api",
+    "language": "typescript",
+    "sourceRoots": ["src/"]
+  }
+}
 ```
+
+`repoPath` supports a leading `~` for the user's home directory. Override the file location via `SENTRY_POLLER_PROJECTS_FILE`.
 
 ### 4. Poll
 
@@ -90,14 +94,18 @@ Each issue file contains:
 ```
 src/
   index.ts          # CLI entry point
-  config.ts         # Environment + project registry
+  cli.ts            # Argument parsing helpers (extracted for testability)
+  config.ts         # Env vars + reads projects.json at module load
+  logger.ts         # Structured logger (text or NDJSON)
   types.ts          # Sentry API + internal TypeScript types
-  sentry-client.ts  # HTTP client with auth, pagination, rate limiting
+  sentry-client.ts  # HTTP client: auth, pagination, retries, rate limiting
   poller.ts         # Orchestrator: load state -> fetch -> render -> save
   state.ts          # Read/write poll-state.json, dedup logic
   renderer.ts       # Issue + event -> markdown with YAML frontmatter
+  run-log.ts        # Append one JSON line per run to state/runs.jsonl
   path-mapper.ts    # Stack trace path -> repo-relative path normalization
   trigger.ts        # Optional: dispatch issues to an external workflow engine
+projects.json       # Project registry
 ```
 
 ## Automation
@@ -132,6 +140,9 @@ The trigger sends a `POST /api/workflows` with the full issue context. You can a
 ```bash
 npm test              # Run tests
 npm run test:watch    # Watch mode
+npm run lint          # ESLint
+npm run format        # Prettier
+npm run typecheck     # tsc --noEmit
 ```
 
 ## Key Design Decisions

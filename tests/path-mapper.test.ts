@@ -3,21 +3,21 @@ import { mapPath, collapseExternalFrames } from "../src/path-mapper.js";
 import type { ProjectConfig } from "../src/types.js";
 
 const tsProject: ProjectConfig = {
-  slug: "myapp",
-  projectId: "1000000000000001",
-  repoName: "myapp",
-  repoPath: "/tmp/myapp",
+  slug: "hurlicane",
+  projectId: "1111111111111111",
+  repoName: "hurlicane",
+  repoPath: "/tmp/hurlicane",
   language: "typescript",
   sourceRoots: ["src/client/", "src/server/", "src/shared/"],
 };
 
 const pyProject: ProjectConfig = {
-  slug: "myapi",
-  projectId: "1000000000000002",
-  repoName: "myapi",
-  repoPath: "/tmp/myapi",
+  slug: "py-service",
+  projectId: "2222222222222222",
+  repoName: "py-service",
+  repoPath: "/tmp/py-service",
   language: "python",
-  sourceRoots: ["lib/", "routes/", "dashboard_services/"],
+  sourceRoots: ["lib/", "routes/", "services/"],
 };
 
 describe("mapPath", () => {
@@ -28,10 +28,7 @@ describe("mapPath", () => {
   });
 
   it("strips /opt/render/project/src/ from Python paths", () => {
-    const result = mapPath(
-      "/opt/render/project/src/lib/sentry.py",
-      pyProject
-    );
+    const result = mapPath("/opt/render/project/src/lib/sentry.py", pyProject);
     expect(result.mapped).toBe("lib/sentry.py");
     expect(result.isExternal).toBe(false);
   });
@@ -42,10 +39,7 @@ describe("mapPath", () => {
   });
 
   it("detects site-packages as external", () => {
-    const result = mapPath(
-      "/usr/lib/python3.11/site-packages/flask/app.py",
-      pyProject
-    );
+    const result = mapPath("/usr/lib/python3.11/site-packages/flask/app.py", pyProject);
     expect(result.isExternal).toBe(true);
   });
 
@@ -76,11 +70,7 @@ describe("collapseExternalFrames", () => {
       { filename: "handler.ts", isExternal: false },
     ]);
 
-    expect(result).toEqual([
-      "app.ts",
-      "[2 external frames]",
-      "handler.ts",
-    ]);
+    expect(result).toEqual(["app.ts", "[2 external frames]", "handler.ts"]);
   });
 
   it("handles single external frame", () => {
@@ -90,11 +80,7 @@ describe("collapseExternalFrames", () => {
       { filename: "handler.ts", isExternal: false },
     ]);
 
-    expect(result).toEqual([
-      "app.ts",
-      "[1 external frame]",
-      "handler.ts",
-    ]);
+    expect(result).toEqual(["app.ts", "[1 external frame]", "handler.ts"]);
   });
 
   it("handles trailing external frames", () => {

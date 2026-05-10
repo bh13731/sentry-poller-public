@@ -1,0 +1,18 @@
+{
+  "my-api": {
+    "slug": "my-api",
+    "projectId": "1234567890",
+    "repoName": "my-api",
+    "repoPath": "~/code/my-api",
+    "language": "typescript",
+    "sourceRoots": ["src/"]
+  },
+  "hurlicane": {
+    "slug": "hurlicane",
+    "projectId": "9876543210",
+    "repoName": "hurlicane",
+    "repoPath": "~/code/hurlicane",
+    "language": "typescript",
+    "sourceRoots": ["src/client/", "src/server/", "src/shared/"]
+  }
+}

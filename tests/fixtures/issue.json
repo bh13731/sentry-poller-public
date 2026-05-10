@@ -11,9 +11,9 @@
   "count": "42",
   "userCount": 3,
   "project": {
-    "id": "1000000000000001",
-    "name": "myapp",
-    "slug": "myapp"
+    "id": "1111111111111111",
+    "name": "hurlicane",
+    "slug": "hurlicane"
   },
   "metadata": {
     "type": "TypeError",

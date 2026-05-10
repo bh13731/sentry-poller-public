@@ -42,15 +42,9 @@ export function renderIssueMarkdown(
 
   // Summary
   lines.push(`**Project:** ${project.repoName}`);
-  lines.push(
-    `**Level:** ${issue.level} | **Status:** ${issue.status}`
-  );
-  lines.push(
-    `**First seen:** ${issue.firstSeen} | **Last seen:** ${issue.lastSeen}`
-  );
-  lines.push(
-    `**Occurrences:** ${issue.count} | **Affected users:** ${issue.userCount}`
-  );
+  lines.push(`**Level:** ${issue.level} | **Status:** ${issue.status}`);
+  lines.push(`**First seen:** ${issue.firstSeen} | **Last seen:** ${issue.lastSeen}`);
+  lines.push(`**Occurrences:** ${issue.count} | **Affected users:** ${issue.userCount}`);
   lines.push(`**Sentry link:** [View in Sentry](${issue.permalink})`);
   lines.push("");
 
@@ -74,13 +68,9 @@ export function renderIssueMarkdown(
     lines.push("|------|----------|-------|---------|");
     const recent = breadcrumbs.slice(-MAX_BREADCRUMBS);
     for (const bc of recent) {
-      const time = bc.timestamp
-        ? new Date(bc.timestamp).toISOString().slice(11, 19)
-        : "—";
-      const msg = escapeTableCell(bc.message || bc.data?.message as string || "—");
-      lines.push(
-        `| ${time} | ${bc.category || "—"} | ${bc.level || "—"} | ${msg} |`
-      );
+      const time = bc.timestamp ? new Date(bc.timestamp).toISOString().slice(11, 19) : "—";
+      const msg = escapeTableCell(bc.message || (bc.data?.message as string) || "—");
+      lines.push(`| ${time} | ${bc.category || "—"} | ${bc.level || "—"} | ${msg} |`);
     }
     lines.push("");
   }
@@ -140,9 +130,7 @@ export function renderIssueMarkdown(
       lines.push("");
       for (const [key, value] of request.headers) {
         // Redact auth-related headers
-        const redacted = /auth|token|cookie|session/i.test(key)
-          ? "[REDACTED]"
-          : value;
+        const redacted = /auth|token|cookie|session/i.test(key) ? "[REDACTED]" : value;
         lines.push(`- \`${key}\`: \`${redacted}\``);
       }
     }
@@ -159,9 +147,7 @@ export function renderIssueMarkdown(
   if (sourceFiles.length > 0) {
     lines.push("## Related Source Files");
     lines.push("");
-    lines.push(
-      "These files appear in the stack trace and likely need investigation:"
-    );
+    lines.push("These files appear in the stack trace and likely need investigation:");
     lines.push("");
     for (const file of sourceFiles) {
       lines.push(`- \`${file}\``);
@@ -239,9 +225,7 @@ function getFrameContext(frame: StackFrame): string[] {
 
   // Fall back to preContext / postContext
   if (frame.preContext || frame.postContext) {
-    const startLine = frame.lineNo
-      ? frame.lineNo - (frame.preContext?.length ?? 0)
-      : 1;
+    const startLine = frame.lineNo ? frame.lineNo - (frame.preContext?.length ?? 0) : 1;
     let lineNum = startLine;
 
     if (frame.preContext) {
@@ -268,17 +252,13 @@ function getFrameContext(frame: StackFrame): string[] {
 }
 
 function extractExceptions(event: SentryEvent): SentryException[] {
-  const entry = event.entries.find(
-    (e): e is SentryExceptionEntry => e.type === "exception"
-  );
+  const entry = event.entries.find((e): e is SentryExceptionEntry => e.type === "exception");
   if (!entry) return [];
   return entry.data.values;
 }
 
 function extractBreadcrumbs(event: SentryEvent): SentryBreadcrumb[] {
-  const entry = event.entries.find(
-    (e): e is SentryBreadcrumbEntry => e.type === "breadcrumbs"
-  );
+  const entry = event.entries.find((e): e is SentryBreadcrumbEntry => e.type === "breadcrumbs");
   if (!entry) return [];
   return entry.data.values;
 }
@@ -288,15 +268,11 @@ function extractRequest(event: SentryEvent): SentryEvent["request"] {
   if (event.request) return event.request;
 
   // Fall back to entries
-  const entry = event.entries.find(
-    (e): e is SentryRequestEntry => e.type === "request"
-  );
+  const entry = event.entries.find((e): e is SentryRequestEntry => e.type === "request");
   return entry?.data ?? undefined;
 }
 
-function getCustomContexts(
-  event: SentryEvent
-): Record<string, Record<string, unknown>> {
+function getCustomContexts(event: SentryEvent): Record<string, Record<string, unknown>> {
   if (!event.contexts) return {};
 
   // Filter out standard contexts, keep custom ones
@@ -314,7 +290,7 @@ function getCustomContexts(
   const custom: Record<string, Record<string, unknown>> = {};
   for (const [key, value] of Object.entries(event.contexts)) {
     if (!standardContexts.has(key) && typeof value === "object" && value) {
-      const { type, ...rest } = value;
+      const { type: _type, ...rest } = value;
       if (Object.keys(rest).length > 0) {
         custom[key] = rest;
       }
@@ -337,9 +313,7 @@ function extractRuntimeContext(event: SentryEvent): string[] {
     const os = event.contexts.os;
     if (os.name) {
       const version = os.version ? ` ${os.version}` : "";
-      const kernelVersion = os.kernel_version
-        ? ` (${os.kernel_version})`
-        : "";
+      const kernelVersion = os.kernel_version ? ` (${os.kernel_version})` : "";
       lines.push(`**OS:** ${os.name}${version}${kernelVersion}`);
     }
   }
@@ -355,10 +329,7 @@ function extractRuntimeContext(event: SentryEvent): string[] {
   return lines;
 }
 
-function extractSourceFiles(
-  event: SentryEvent,
-  project: ProjectConfig
-): string[] {
+function extractSourceFiles(event: SentryEvent, project: ProjectConfig): string[] {
   const files = new Map<string, number[]>();
 
   const exceptions = extractExceptions(event);
@@ -390,6 +361,7 @@ export function renderIndexMarkdown(
       count: string;
       lastSeen: string;
       filePath: string;
+      level?: string;
     }>;
   }>
 ): string {
@@ -406,9 +378,7 @@ export function renderIndexMarkdown(
   lines.push("| Project | Open Issues | Most Recent |");
   lines.push("|---------|-------------|-------------|");
   for (const ps of projectSummaries) {
-    lines.push(
-      `| ${ps.projectKey} | ${ps.issueCount} | ${ps.mostRecent ?? "—"} |`
-    );
+    lines.push(`| ${ps.projectKey} | ${ps.issueCount} | ${ps.mostRecent ?? "—"} |`);
   }
   lines.push("");
 
@@ -419,10 +389,12 @@ export function renderIndexMarkdown(
     if (ps.issues.length === 0) continue;
     lines.push(`### ${ps.projectKey}`);
     lines.push("");
+    lines.push("| Level | Title | Events | Last seen |");
+    lines.push("|-------|-------|--------|-----------|");
     for (const issue of ps.issues) {
-      lines.push(
-        `- **[${escapeMarkdown(issue.title)}](${issue.filePath})** — ${issue.count} occurrences, last seen ${issue.lastSeen}`
-      );
+      const level = issue.level ?? "—";
+      const titleCell = `[${escapeTableCell(issue.title)}](${issue.filePath})`;
+      lines.push(`| ${level} | ${titleCell} | ${issue.count} | ${issue.lastSeen} |`);
     }
     lines.push("");
   }

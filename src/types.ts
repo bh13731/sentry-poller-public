@@ -175,16 +175,18 @@ export interface ProjectPollState {
   issues: Record<string, IssueState>;
 }
 
-export type TriggerStatus =
-  | "pending"
-  | "skipped"
-  | "dispatched"
-  | "failed";
+export type TriggerStatus = "pending" | "skipped" | "dispatched" | "failed";
 
 export interface IssueState {
   lastSeen: string;
   lastFetchedAt: string;
   filePath: string;
+  // Snapshot of the issue when last fetched — used to render `_index.md`
+  // without re-reading every issue file. Optional so older state files
+  // (which didn't carry these) still load cleanly.
+  title?: string;
+  level?: string;
+  count?: string;
   dispatched?: boolean;
   dispatchedAt?: string;
   workflowId?: string;
