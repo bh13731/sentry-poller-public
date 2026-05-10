@@ -7,11 +7,13 @@ import {
   shouldFetchIssue,
   updateIssueState,
   isOlderThanLastPoll,
+  reconcileProjectAgainstSentry,
 } from "./state.js";
 import { renderIssueMarkdown, renderIndexMarkdown } from "./renderer.js";
 import { triggerFixes, type TriggerConfig, type DispatchableIssue } from "./trigger.js";
 import { PROJECTS, KNOWLEDGE_BASE_DIR, STATE_FILE } from "./config.js";
-import type { PollState, SentryIssue } from "./types.js";
+import { log, type LogLevel, type LogMeta } from "./logger.js";
+import type { PollState, ProjectConfig, SentryIssue } from "./types.js";
 
 export interface PollOptions {
   projectFilter?: string;
@@ -21,42 +23,80 @@ export interface PollOptions {
   triggerConfig?: TriggerConfig;
 }
 
+export interface ProjectRunStats {
+  projectKey: string;
+  fetched: number;
+  skipped: number;
+  pagesFetched: number;
+  pruned: number;
+  errors: string[];
+}
+
 export interface PollResult {
   fetched: number;
   skipped: number;
   dispatched: number;
   errors: string[];
+  projects: ProjectRunStats[];
 }
 
-export async function poll(
-  client: SentryClient,
-  options: PollOptions = {}
-): Promise<PollResult> {
+// A simple per-project buffer so parallel projects don't interleave their
+// log output into each other. Records are kept structured (level + msg + meta)
+// and only formatted at flush time, so JSON-format runs stay machine-readable.
+interface BufferedRecord {
+  level: LogLevel;
+  msg: string;
+  meta?: LogMeta;
+}
+
+class ProjectLogger {
+  private records: BufferedRecord[] = [];
+  constructor(private projectKey: string) {
+    this.records.push({ level: "info", msg: `Polling ${projectKey}` });
+  }
+  log(msg: string, meta?: LogMeta): void {
+    this.records.push({ level: "info", msg, meta });
+  }
+  warn(msg: string, meta?: LogMeta): void {
+    this.records.push({ level: "warn", msg, meta });
+  }
+  error(msg: string, meta?: LogMeta): void {
+    this.records.push({ level: "error", msg, meta });
+  }
+  flush(): void {
+    const child = log.child({ project: this.projectKey });
+    for (const r of this.records) {
+      child[r.level](r.msg, r.meta);
+    }
+  }
+}
+
+export async function poll(client: SentryClient, options: PollOptions = {}): Promise<PollResult> {
   const state = await loadState(STATE_FILE);
-  const result: PollResult = { fetched: 0, skipped: 0, dispatched: 0, errors: [] };
   const newIssues: DispatchableIssue[] = [];
 
-  const projectKeys = options.projectFilter
-    ? [options.projectFilter]
-    : Object.keys(PROJECTS);
+  const projectKeys = options.projectFilter ? [options.projectFilter] : Object.keys(PROJECTS);
 
-  for (const projectKey of projectKeys) {
-    const project = PROJECTS[projectKey];
-    if (!project) {
-      result.errors.push(`Unknown project: ${projectKey}`);
-      continue;
-    }
+  // Run all projects in parallel. Each returns its own stats + any new issues
+  // ready for trigger dispatch. Per-project errors are contained in stats.
+  const perProject = await Promise.all(
+    projectKeys.map((projectKey) => runProject(client, state, projectKey, options))
+  );
 
-    console.log(`\nPolling ${projectKey}...`);
-
-    try {
-      const fetched = await pollProject(client, state, projectKey, options, result);
-      newIssues.push(...fetched);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error(`Error polling ${projectKey}: ${msg}`);
-      result.errors.push(`${projectKey}: ${msg}`);
-    }
+  const result: PollResult = {
+    fetched: 0,
+    skipped: 0,
+    dispatched: 0,
+    errors: [],
+    projects: [],
+  };
+  for (const stats of perProject) {
+    stats.logger.flush();
+    result.fetched += stats.stats.fetched;
+    result.skipped += stats.stats.skipped;
+    result.errors.push(...stats.stats.errors);
+    result.projects.push(stats.stats);
+    newIssues.push(...stats.fetchedIssues);
   }
 
   // Update overall state
@@ -69,7 +109,7 @@ export async function poll(
 
   // Trigger Hurlicane workflows for new error-level issues
   if (!options.dryRun && !options.noTrigger && options.triggerConfig) {
-    console.log("\nTriggering Hurlicane...");
+    log.info("Triggering Hurlicane");
     const triggerResult = await triggerFixes(newIssues, state, options.triggerConfig);
     result.dispatched = triggerResult.dispatched;
     result.errors.push(...triggerResult.errors);
@@ -83,19 +123,82 @@ export async function poll(
   return result;
 }
 
+interface ProjectRunOutcome {
+  stats: ProjectRunStats;
+  fetchedIssues: DispatchableIssue[];
+  logger: ProjectLogger;
+}
+
+async function runProject(
+  client: SentryClient,
+  state: PollState,
+  projectKey: string,
+  options: PollOptions
+): Promise<ProjectRunOutcome> {
+  const logger = new ProjectLogger(projectKey);
+  const stats: ProjectRunStats = {
+    projectKey,
+    fetched: 0,
+    skipped: 0,
+    pagesFetched: 0,
+    pruned: 0,
+    errors: [],
+  };
+  const fetchedIssues: DispatchableIssue[] = [];
+
+  const project = PROJECTS[projectKey];
+  if (!project) {
+    stats.errors.push(`Unknown project: ${projectKey}`);
+    return { stats, fetchedIssues, logger };
+  }
+
+  try {
+    await pollProject(client, state, projectKey, project, options, stats, fetchedIssues, logger);
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.error(`Error polling ${projectKey}: ${msg}`);
+    stats.errors.push(`${projectKey}: ${msg}`);
+  }
+
+  // Reconcile local state against Sentry's current is:unresolved set.
+  if (!options.dryRun) {
+    try {
+      const unresolvedIds = await client.listAllUnresolvedIssueIds(project.projectId);
+      const reconcileResult = await reconcileProjectAgainstSentry(state, projectKey, unresolvedIds);
+      stats.pruned = reconcileResult.pruned.length;
+      if (reconcileResult.pruned.length > 0) {
+        logger.log(
+          `  Pruned ${reconcileResult.pruned.length} resolved/ignored issue(s) from state`
+        );
+      }
+      for (const e of reconcileResult.errors) {
+        logger.warn(`  Could not delete file for ${e.issueId}: ${e.error}`);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      logger.error(`  Reconcile error for ${projectKey}: ${msg}`);
+      stats.errors.push(`${projectKey} reconcile: ${msg}`);
+    }
+  }
+
+  return { stats, fetchedIssues, logger };
+}
+
 async function pollProject(
   client: SentryClient,
   state: PollState,
   projectKey: string,
+  project: ProjectConfig,
   options: PollOptions,
-  result: PollResult
-): Promise<DispatchableIssue[]> {
-  const project = PROJECTS[projectKey];
-  const fetchedIssues: DispatchableIssue[] = [];
+  stats: ProjectRunStats,
+  fetchedIssues: DispatchableIssue[],
+  logger: ProjectLogger
+): Promise<void> {
   let pageCount = 0;
 
   for await (const issues of client.listIssues(project.projectId)) {
     pageCount++;
+    stats.pagesFetched = pageCount;
     let allOld = true;
 
     for (const issue of issues) {
@@ -103,43 +206,40 @@ async function pollProject(
         options.force || shouldFetchIssue(state, projectKey, issue.id, issue.lastSeen);
 
       if (!needsFetch) {
-        result.skipped++;
+        stats.skipped++;
         continue;
       }
 
       // Check early termination (only if not forcing)
-      if (
-        !options.force &&
-        isOlderThanLastPoll(state, projectKey, issue.lastSeen)
-      ) {
+      if (!options.force && isOlderThanLastPoll(state, projectKey, issue.lastSeen)) {
         // All remaining issues on this and subsequent pages will be older
-        result.skipped++;
+        stats.skipped++;
         continue;
       }
 
       allOld = false;
 
       if (options.dryRun) {
-        console.log(`  [dry-run] Would fetch: ${issue.title} (${issue.id})`);
-        result.fetched++;
+        logger.log(`  [dry-run] Would fetch: ${issue.title} (${issue.id})`);
+        stats.fetched++;
         continue;
       }
 
       try {
-        const filePath = await fetchAndRender(client, state, projectKey, issue);
-        result.fetched++;
+        const filePath = await fetchAndRender(client, state, projectKey, project, issue);
+        stats.fetched++;
         fetchedIssues.push({ issue, projectKey, filePath });
-        console.log(`  Fetched: ${issue.title} (${issue.id})`);
+        logger.log(`  Fetched: ${issue.title} (${issue.id})`);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        console.error(`  Error fetching ${issue.id}: ${msg}`);
-        result.errors.push(`${projectKey}/${issue.id}: ${msg}`);
+        logger.error(`  Error fetching ${issue.id}: ${msg}`);
+        stats.errors.push(`${projectKey}/${issue.id}: ${msg}`);
       }
     }
 
     // Early termination: if all issues on this page were old, stop paginating
     if (allOld && !options.force && pageCount > 1) {
-      console.log(`  All issues on page ${pageCount} are older than last poll, stopping.`);
+      logger.log(`  All issues on page ${pageCount} are older than last poll, stopping.`);
       break;
     }
   }
@@ -154,17 +254,15 @@ async function pollProject(
     }
     state.projects[projectKey].lastPollAt = new Date().toISOString();
   }
-
-  return fetchedIssues;
 }
 
 async function fetchAndRender(
   client: SentryClient,
   state: PollState,
   projectKey: string,
+  project: ProjectConfig,
   issue: SentryIssue
 ): Promise<string> {
-  const project = PROJECTS[projectKey];
   const event = await client.getLatestEvent(issue.id);
 
   const markdown = renderIssueMarkdown(issue, event, project);
@@ -173,7 +271,11 @@ async function fetchAndRender(
   await mkdir(dirname(filePath), { recursive: true });
   await writeFile(filePath, markdown, "utf-8");
 
-  updateIssueState(state, projectKey, issue.id, issue.lastSeen, filePath);
+  updateIssueState(state, projectKey, issue.id, issue.lastSeen, filePath, {
+    title: issue.title,
+    level: issue.level,
+    count: issue.count,
+  });
   return filePath;
 }
 
@@ -183,17 +285,16 @@ async function generateIndex(state: PollState): Promise<void> {
     const issues = projectState
       ? Object.entries(projectState.issues).map(([id, s]) => ({
           id,
-          title: id, // We don't store titles in state; the file has them
-          count: "—",
+          title: s.title ?? id,
+          level: s.level,
+          count: s.count ?? "—",
           lastSeen: s.lastSeen,
           filePath: s.filePath,
         }))
       : [];
 
     // Sort by lastSeen descending
-    issues.sort(
-      (a, b) => new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime()
-    );
+    issues.sort((a, b) => new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime());
 
     return {
       projectKey,
@@ -205,6 +306,7 @@ async function generateIndex(state: PollState): Promise<void> {
 
   const markdown = renderIndexMarkdown(summaries);
   const indexPath = join(KNOWLEDGE_BASE_DIR, "_index.md");
+  await mkdir(dirname(indexPath), { recursive: true });
   await writeFile(indexPath, markdown, "utf-8");
 }
 
@@ -230,8 +332,6 @@ export async function discover(client: SentryClient): Promise<void> {
     for (const s of missing) {
       console.log(`  - ${s}`);
     }
-    console.log(
-      "\nUpdate the slug in src/config.ts to match the Sentry project slug."
-    );
+    console.log("\nUpdate the slug in projects.json to match the Sentry project slug.");
   }
 }

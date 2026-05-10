@@ -1,27 +1,11 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { triggerFixes } from "../src/trigger.js";
+import { PROJECTS } from "../src/config.js";
 import type { PollState, SentryIssue } from "../src/types.js";
 
 vi.mock("node:fs/promises", () => ({
   readFile: vi.fn(async () => "# Mock issue markdown\n\nStack trace here..."),
 }));
-
-vi.mock("../src/config.js", async (importOriginal) => {
-  const orig = await importOriginal() as Record<string, unknown>;
-  return {
-    ...orig,
-    PROJECTS: {
-      myapp: {
-        slug: "myapp",
-        projectId: "1000000000000001",
-        repoName: "myapp",
-        repoPath: "/mock/repo/myapp",
-        language: "typescript",
-        sourceRoots: ["src/"],
-      },
-    },
-  };
-});
 
 const originalFetch = globalThis.fetch;
 
@@ -51,13 +35,13 @@ const baseState: PollState = {
   version: 1,
   lastRunAt: "2026-04-03T00:00:00Z",
   projects: {
-    myapp: {
+    hurlicane: {
       lastPollAt: "2026-04-03T00:00:00Z",
       issues: {
         "111": {
           lastSeen: "2026-04-03T00:00:00Z",
           lastFetchedAt: "2026-04-03T00:00:00Z",
-          filePath: "knowledge-base/myapp/111.md",
+          filePath: "knowledge-base/hurlicane/111.md",
         },
       },
     },
@@ -65,17 +49,14 @@ const baseState: PollState = {
 };
 
 const enabledConfig = {
-  myappApiUrl: "http://localhost:3456",
+  hurlicaneApiUrl: "http://localhost:3456",
   triggerEnabled: true,
 };
 
 function mockHurlicane(workflowId = "wf-123") {
   globalThis.fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
     if (init?.method === "POST") {
-      return new Response(
-        JSON.stringify({ workflow: { id: workflowId } }),
-        { status: 201 }
-      );
+      return new Response(JSON.stringify({ workflow: { id: workflowId } }), { status: 201 });
     }
     // GET for reachability check
     return new Response(JSON.stringify([]), { status: 200 });
@@ -89,15 +70,21 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     const result = await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
     expect(result.dispatched).toBe(1);
     expect(result.errors).toHaveLength(0);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("dispatched");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("wf-abc");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("dispatched");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("wf-abc");
   });
 
   it("skips warning-level issues", async () => {
@@ -106,46 +93,64 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     const result = await triggerFixes(
-      [{ issue: makeIssue({ level: "warning" }), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue({ level: "warning" }),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
     expect(result.dispatched).toBe(0);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("skipped");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("not eligible");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("skipped");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("not eligible");
   });
 
   it("skips already-dispatched issues", async () => {
     mockHurlicane();
 
     const state: PollState = JSON.parse(JSON.stringify(baseState));
-    state.projects.myapp.issues["111"].dispatched = true;
+    state.projects.hurlicane.issues["111"].dispatched = true;
 
     const result = await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
     expect(result.dispatched).toBe(0);
     expect(result.skipped).toBe(1);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("skipped");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("already dispatched");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("skipped");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("already dispatched");
   });
 
   it("skips when trigger is disabled", async () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     const result = await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       { ...enabledConfig, triggerEnabled: false }
     );
 
     expect(result.dispatched).toBe(0);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("skipped");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("disabled");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("skipped");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("disabled");
   });
 
   it("handles Hurlicane being unreachable gracefully", async () => {
@@ -156,15 +161,21 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     const result = await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
     expect(result.dispatched).toBe(0);
     expect(result.errors).toHaveLength(0);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("skipped");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("unreachable");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("skipped");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("unreachable");
   });
 
   it("updates state with dispatch info on success", async () => {
@@ -173,12 +184,18 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
-    const issueState = state.projects.myapp.issues["111"];
+    const issueState = state.projects.hurlicane.issues["111"];
     expect(issueState.dispatched).toBe(true);
     expect(issueState.workflowId).toBe("wf-xyz");
     expect(issueState.dispatchedAt).toBeDefined();
@@ -191,10 +208,7 @@ describe("triggerFixes", () => {
     globalThis.fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
       if (init?.method === "POST") {
         payload = JSON.parse(String(init.body));
-        return new Response(
-          JSON.stringify({ workflow: { id: "wf-guardrails" } }),
-          { status: 201 }
-        );
+        return new Response(JSON.stringify({ workflow: { id: "wf-guardrails" } }), { status: 201 });
       }
       return new Response(JSON.stringify([]), { status: 200 });
     }) as typeof fetch;
@@ -202,18 +216,29 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
+    const repoPath = PROJECTS.hurlicane.repoPath;
     expect(payload).not.toBeNull();
-    expect(payload?.workDir).toBe("/mock/repo/myapp");
-    expect(payload?.title).toBe("Sentry fix [myapp]: TypeError: something broke");
-    expect(String(payload?.task)).toContain("Target project key: myapp");
-    expect(String(payload?.task)).toContain("Target repository path: /mock/repo/myapp");
-    expect(String(payload?.task)).toContain("Do not inspect, edit, or commit changes in sibling repositories.");
-    expect(String(payload?.task)).toContain("If you cannot find the relevant files inside /mock/repo/myapp");
+    expect(payload?.workDir).toBe(repoPath);
+    expect(payload?.title).toBe("Sentry fix [hurlicane]: TypeError: something broke");
+    expect(String(payload?.task)).toContain("Target project key: hurlicane");
+    expect(String(payload?.task)).toContain(`Target repository path: ${repoPath}`);
+    expect(String(payload?.task)).toContain(
+      "Do not inspect, edit, or commit changes in sibling repositories."
+    );
+    expect(String(payload?.task)).toContain(
+      `If you cannot find the relevant files inside ${repoPath}`
+    );
   });
 
   it("persists dispatch failures on the issue state", async () => {
@@ -227,14 +252,20 @@ describe("triggerFixes", () => {
     const state: PollState = JSON.parse(JSON.stringify(baseState));
 
     const result = await triggerFixes(
-      [{ issue: makeIssue(), projectKey: "myapp", filePath: "knowledge-base/myapp/111.md" }],
+      [
+        {
+          issue: makeIssue(),
+          projectKey: "hurlicane",
+          filePath: "knowledge-base/hurlicane/111.md",
+        },
+      ],
       state,
       enabledConfig
     );
 
     expect(result.dispatched).toBe(0);
     expect(result.errors).toHaveLength(1);
-    expect(state.projects.myapp.issues["111"].triggerStatus).toBe("failed");
-    expect(state.projects.myapp.issues["111"].triggerReason).toContain("Dispatch failed");
+    expect(state.projects.hurlicane.issues["111"].triggerStatus).toBe("failed");
+    expect(state.projects.hurlicane.issues["111"].triggerReason).toContain("Dispatch failed");
   });
 });

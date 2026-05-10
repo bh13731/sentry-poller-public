@@ -27,12 +27,7 @@ export async function triggerFixes(
   const result: TriggerResult = { dispatched: 0, skipped: 0, errors: [] };
 
   if (!config.triggerEnabled) {
-    markIssues(
-      issues,
-      state,
-      "skipped",
-      "Trigger disabled by configuration"
-    );
+    markIssues(issues, state, "skipped", "Trigger disabled by configuration");
     console.log("  Hurlicane trigger disabled, skipping dispatch");
     return result;
   }
@@ -54,12 +49,7 @@ export async function triggerFixes(
   // Check if Hurlicane is reachable before dispatching
   const reachable = await isHurlicaneReachable(config.hurlicaneApiUrl);
   if (!reachable) {
-    markIssues(
-      errorIssues,
-      state,
-      "skipped",
-      "Hurlicane API unreachable during trigger attempt"
-    );
+    markIssues(errorIssues, state, "skipped", "Hurlicane API unreachable during trigger attempt");
     console.warn(
       "  Hurlicane unreachable, skipping trigger. Issues will be dispatched on next poll."
     );
@@ -70,22 +60,13 @@ export async function triggerFixes(
     // Skip if already dispatched
     const issueState = state.projects[projectKey]?.issues[issue.id];
     if (issueState?.dispatched) {
-      updateTriggerState(
-        issueState,
-        "skipped",
-        "Issue already dispatched in a previous poll run"
-      );
+      updateTriggerState(issueState, "skipped", "Issue already dispatched in a previous poll run");
       result.skipped++;
       continue;
     }
 
     try {
-      const workflowId = await dispatchToHurlicane(
-        issue,
-        projectKey,
-        filePath,
-        config
-      );
+      const workflowId = await dispatchToHurlicane(issue, projectKey, filePath, config);
 
       // Update state with dispatch info
       if (issueState) {
@@ -100,9 +81,7 @@ export async function triggerFixes(
       }
 
       result.dispatched++;
-      console.log(
-        `  Dispatched to Hurlicane: ${issue.title} → workflow ${workflowId}`
-      );
+      console.log(`  Dispatched to Hurlicane: ${issue.title} → workflow ${workflowId}`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       if (issueState) {
@@ -130,11 +109,7 @@ function markIssues(
   }
 }
 
-function updateTriggerState(
-  issueState: IssueState,
-  status: TriggerStatus,
-  reason: string
-): void {
+function updateTriggerState(issueState: IssueState, status: TriggerStatus, reason: string): void {
   issueState.triggerStatus = status;
   issueState.triggerDecisionAt = new Date().toISOString();
   issueState.triggerReason = reason;

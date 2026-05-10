@@ -56,7 +56,7 @@ export function mapPath(
 }
 
 export function collapseExternalFrames(
-  frames: Array<{ filename: string; isExternal: boolean }>,
+  frames: Array<{ filename: string; isExternal: boolean }>
 ): string[] {
   const result: string[] = [];
   let externalCount = 0;

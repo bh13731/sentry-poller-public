@@ -2,15 +2,15 @@ name: Poll Sentry
 
 on:
   schedule:
-    - cron: '0 */4 * * *'  # Every 4 hours — adjust to your needs
+    - cron: "0 */4 * * *" # Every 4 hours — adjust to your needs
   workflow_dispatch:
     inputs:
       project:
-        description: 'Specific project to poll (leave empty for all)'
+        description: "Specific project to poll (leave empty for all)"
         required: false
         type: string
       force:
-        description: 'Force re-fetch all issues (ignore state)'
+        description: "Force re-fetch all issues (ignore state)"
         required: false
         type: boolean
         default: false
@@ -34,8 +34,8 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
-          cache: 'npm'
+          node-version: "22"
+          cache: "npm"
 
       - run: npm ci
 
@@ -43,15 +43,17 @@ jobs:
         env:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           SENTRY_ORG_SLUG: ${{ secrets.SENTRY_ORG_SLUG }}
+          INPUT_PROJECT: ${{ inputs.project }}
+          INPUT_FORCE: ${{ inputs.force }}
         run: |
-          args=""
-          if [ -n "${{ inputs.project }}" ]; then
-            args="$args --project ${{ inputs.project }}"
+          args=()
+          if [ -n "$INPUT_PROJECT" ]; then
+            args+=(--project "$INPUT_PROJECT")
           fi
-          if [ "${{ inputs.force }}" = "true" ]; then
-            args="$args --force"
+          if [ "$INPUT_FORCE" = "true" ]; then
+            args+=(--force)
           fi
-          npx tsx src/index.ts $args
+          npx tsx src/index.ts "${args[@]}"
 
       - name: Commit and push changes
         run: |

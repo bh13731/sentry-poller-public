@@ -5,10 +5,10 @@ import issueFixture from "./fixtures/issue.json";
 import eventFixture from "./fixtures/event.json";
 
 const testProject: ProjectConfig = {
-  slug: "myapp",
-  projectId: "1000000000000001",
-  repoName: "myapp",
-  repoPath: "/tmp/myapp",
+  slug: "hurlicane",
+  projectId: "1111111111111111",
+  repoName: "hurlicane",
+  repoPath: "/tmp/hurlicane",
   language: "typescript",
   sourceRoots: ["src/client/", "src/server/", "src/shared/"],
 };
@@ -23,7 +23,7 @@ describe("renderIssueMarkdown", () => {
 
     expect(md).toMatch(/^---\n/);
     expect(md).toContain('issue_id: "123456789"');
-    expect(md).toContain("project: myapp");
+    expect(md).toContain("project: hurlicane");
     expect(md).toContain("status: unresolved");
     expect(md).toContain("level: error");
     expect(md).toContain("event_count: 42");
@@ -36,9 +36,7 @@ describe("renderIssueMarkdown", () => {
       testProject
     );
 
-    expect(md).toContain(
-      "# TypeError: Cannot read properties of undefined (reading 'id')"
-    );
+    expect(md).toContain("# TypeError: Cannot read properties of undefined (reading 'id')");
   });
 
   it("includes stack trace with mapped paths", () => {
@@ -144,7 +142,7 @@ describe("renderIndexMarkdown", () => {
   it("generates summary table", () => {
     const md = renderIndexMarkdown([
       {
-        projectKey: "myapp",
+        projectKey: "hurlicane",
         issueCount: 2,
         mostRecent: "2026-04-03T08:15:00Z",
         issues: [
@@ -153,12 +151,12 @@ describe("renderIndexMarkdown", () => {
             title: "Test Error",
             count: "10",
             lastSeen: "2026-04-03T08:15:00Z",
-            filePath: "knowledge-base/myapp/123.md",
+            filePath: "knowledge-base/hurlicane/123.md",
           },
         ],
       },
       {
-        projectKey: "otherapp",
+        projectKey: "other-project",
         issueCount: 0,
         mostRecent: null,
         issues: [],
@@ -166,7 +164,7 @@ describe("renderIndexMarkdown", () => {
     ]);
 
     expect(md).toContain("# Sentry Knowledge Base");
-    expect(md).toContain("| myapp | 2 |");
-    expect(md).toContain("| otherapp | 0 |");
+    expect(md).toContain("| hurlicane | 2 |");
+    expect(md).toContain("| other-project | 0 |");
   });
 });

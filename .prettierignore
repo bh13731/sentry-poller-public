@@ -1,0 +1,7 @@
+dist/
+node_modules/
+knowledge-base/
+state/
+.claude/
+package-lock.json
+*.md
