@@ -51,10 +51,7 @@ export interface SentryContextValue {
 }
 
 export type SentryEventEntry =
-  | SentryExceptionEntry
-  | SentryBreadcrumbEntry
-  | SentryRequestEntry
-  | SentryMessageEntry;
+  SentryExceptionEntry | SentryBreadcrumbEntry | SentryRequestEntry | SentryMessageEntry;
 
 export interface SentryExceptionEntry {
   type: "exception";
